@@ -7,6 +7,7 @@ on:
 permissions:
   actions: read
   checks: read
+  # the "Push changes" step commits the generated dist files back to the pull request branch
   contents: write
   deployments: none
   issues: read
@@ -45,6 +46,7 @@ jobs:
           echo "islocalbranch=$(expr $BASE == $GITHUB_REPOSITORY)" >> $GITHUB_OUTPUT
           echo "branch=$REF" >> $GITHUB_OUTPUT
           echo "base=$BASE_SHA" >> $GITHUB_OUTPUT
+      # keep the checkout credentials, the "Push changes" step pushes with them
       - uses: actions/checkout@v4
         if: steps.vars.outputs.branch != ''
       - name: Check images changes
@@ -83,24 +85,14 @@ jobs:
           sudo apt-get install imagemagick
         shell: bash
         if: steps.vars.outputs.branch != '' && steps.imagecheck.outputs.images_modified == '1'
-      - name: Prepare git config
+      - name: Prepare git checkout
         run: |
-          cat <<- EOF > $HOME/.netrc
-            machine github.com
-            login innocraft-automation
-            password $CUSTOM_ACCESS_TOKEN
-            machine api.github.com
-            login innocraft-automation
-            password $CUSTOM_ACCESS_TOKEN
-          EOF
-          chmod 600 $HOME/.netrc
           git config --global user.email "innocraft-automation@users.noreply.github.com"
           git config --global user.name "innocraft-automation"
-          git remote set-url origin https://x-access-token:${{ secrets.CUSTOM_ACCESS_TOKEN }}@github.com/$GITHUB_REPOSITORY
-          if [[ ${{ steps.vars.outputs.islocalbranch }} ]]
+          if [[ "${{ steps.vars.outputs.islocalbranch }}" == "1" ]]
           then
-            git fetch --depth=1 origin $BRANCH_NAME
-            git checkout $BRANCH_NAME
+            git fetch --depth=1 origin "$BRANCH_NAME"
+            git checkout "$BRANCH_NAME"
           fi
         env:
           BRANCH_NAME: ${{ steps.vars.outputs.branch }}
@@ -115,7 +107,7 @@ jobs:
           git add dist
           if [[ $( git diff --numstat HEAD dist ) ]]
           then
-            if [[ ! ${{ steps.vars.outputs.islocalbranch }} ]]
+            if [[ "${{ steps.vars.outputs.islocalbranch }}" != "1" ]]
             then
               echo "It's only possible to update local branches automatically. Adding a comment instead."
               echo "failure=1" >> $GITHUB_OUTPUT
@@ -123,9 +115,11 @@ jobs:
               cd $GITHUB_WORKSPACE
               git add dist/ versions.txt
               git commit -m "Generated image files"
-              git push
+              git push origin "HEAD:$BRANCH_NAME"
             fi
           fi
+        env:
+          BRANCH_NAME: ${{ steps.vars.outputs.branch }}
         if: steps.vars.outputs.branch != '' && steps.imagecheck.outputs.images_modified == '1'
       - uses: actions/github-script@v7
         with:

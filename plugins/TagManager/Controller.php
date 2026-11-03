@@ -12,7 +12,6 @@ namespace Piwik\Plugins\TagManager;
 use Piwik\API\Request;
 use Piwik\Common;
 use Piwik\Container\StaticContainer;
-use Piwik\DataTable\Filter\SafeDecodeLabel;
 use Piwik\Filechecks;
 use Piwik\Menu\MenuTop;
 use Piwik\Nonce;
@@ -321,21 +320,13 @@ class Controller extends \Piwik\Plugin\Controller
                     $version = ' (' . Piwik::translate('TagManager_VersionX', $release['version_name']) . ')';
                 }
 
-                $mtmPreviewId = PreviewCookie::COOKIE_NAME . '=' . $idContainer;
-                $mtmPreviewId = SafeDecodeLabel::decodeLabelSafe($mtmPreviewId);
                 $previewCookie = new PreviewCookie();
                 $debugSiteUrl = $previewCookie->getDebugSiteUrl();
-                $previewUrl = '';
-                if (!empty($debugSiteUrl)) {
-                    $previewUrl = $debugSiteUrl . (stripos($debugSiteUrl, '?') !== false ? '&' : '?') . $mtmPreviewId;
-                }
 
                 $notificationMessage = $this->renderTemplate('previewDebugNotification.twig', array(
                         'idcontainer' => $release['idcontainer'],
                         'debugSiteUrl' => $debugSiteUrl,
-                        'version' => $version,
-                        'mtmPreviewId' => $mtmPreviewId,
-                        'previewUrl' => $previewUrl
+                        'version' => $version
                     ));
 
                 $notification = new Notification($notificationMessage);
@@ -493,6 +484,9 @@ class Controller extends \Piwik\Plugin\Controller
             $idDestinationSite = $request->getIntegerParameter('idDestinationSite');
             // Confirm tha the user has permission to copy to the selected site
             $this->accessValidator->checkWriteCapability($idDestinationSite);
+            // The copy imports the whole container version into the destination site, which may contain custom
+            // templates. Check the capability up front so we don't fail half way through the copy.
+            $this->accessValidator->checkUseCustomTemplatesCapability($idDestinationSite);
             $idContainer = $request->getStringParameter('idContainer');
 
             $idContainerNew = $this->container->copyContainer($this->idSite, $idContainer, $idDestinationSite);
