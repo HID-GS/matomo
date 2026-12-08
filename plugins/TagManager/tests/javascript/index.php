@@ -1609,6 +1609,43 @@
             strictEqual('foobar', dataLayer.get('mytest3'), '_mtm.push allows to push a value directly');
         });
 
+        test("Matomo TagManager preview mode detection", function() {
+            expect(6);
+
+            var previewUrl = 'mtm-preview-detection-test.js';
+
+            function isPreviewDetected(cookie) {
+                Object.defineProperty(document, 'cookie', {configurable: true, get: function () { return cookie; }});
+                try {
+                    var isLive = (function () {
+                        <?php
+                        $loader = new \Piwik\Plugins\TagManager\Context\WebContext\JavaScriptTagManagerLoader();
+                        echo $loader->getDetectPreviewModeContent('mtm-preview-detection-test.js', 1, '23iaMf3k');
+                        ?>
+                        return true;
+                    })();
+                } finally {
+                    delete document.cookie;
+                }
+
+                var scripts = document.getElementsByTagName('script');
+                for (var i = scripts.length - 1; i >= 0; i--) {
+                    if (scripts[i].getAttribute('src') === previewUrl) {
+                        scripts[i].parentNode.removeChild(scripts[i]);
+                    }
+                }
+
+                return !isLive;
+            }
+
+            strictEqual(false, isPreviewDetected(''), 'no preview without a cookie');
+            strictEqual(true, isPreviewDetected('mtmPreviewMode=mtmPreview1_23iaMf3k%3D1'), 'preview with own cookie');
+            strictEqual(true, isPreviewDetected('mtmPreviewMode=mtmPreview2_abcdefgh%3D1%3AmtmPreview1_23iaMf3k%3D1'), 'preview when own container is one of several in the cookie');
+            strictEqual(true, isPreviewDetected('mtmPreviewMode=mtmPreview2_abcdefgh%3D1; mtmPreviewMode=mtmPreview1_23iaMf3k%3D1'), 'preview when own cookie is not the first one with that name');
+            strictEqual(false, isPreviewDetected('_pk_ref.1.abcd=%5B%22%22%2C%22%22%2C1%2C%22https%3A%2F%2Fexample.org%2F%3FmtmPreview1_23iaMf3k%3D1%22%5D'), 'no preview when only another cookie contains the value');
+            strictEqual(false, isPreviewDetected('mtmPreviewMode=mtmPreview1_23iaMf3kX%3D1'), 'no preview for a different container with the same prefix');
+        });
+
         test("Matomo TagManager Template ConstantVariable", function() {
             expect(2);
             var templateToTest = 'ConstantVariable';
@@ -2670,6 +2707,59 @@
             var addedStyle4 = document.getElementById('customStyleTag4');
             strictEqual('window.MatomoTagManager.customHtmlDataStore[1]', addedStyle4.innerText, 'should have added element to start of head');
             document.head.removeChild(addedStyle4);
+        });
+
+        test("Matomo TagManager Template EtrackerTag custom dimensions", function() {
+            expect(10);
+            var templateToTest = 'EtrackerTag';
+            window.etrackerTestExistingGlobal = 'original';
+            var originalWindowName = window.name;
+            var originalDebugLog = window.MatomoTagManager.debug.log;
+            var debugLogCount = 0;
+            window.MatomoTagManager.debug.log = function () { debugLogCount++; };
+
+            function fireWithDimensions(customDimensions, config) {
+                config = config || {};
+                config.customDimensions = customDimensions;
+                fireTemplateTag(templateToTest, {
+                    trackingType: {get: function () { return 'pageview'; }},
+                    etrackerConfig: {get: function () { return config; }}
+                });
+            }
+
+            fireWithDimensions([
+                {index: 'etrackerTestNewGlobal', value: 'first'},
+                {index: 'etrackerTestExistingGlobal', value: 'changed'},
+                {index: 'etrackerTest.invalid', value: 'changed'},
+                {index: '1', value: 'changed'},
+                {index: 'name', value: 'changed'},
+                {index: 'toString', value: 'changed'}
+            ]);
+            strictEqual(window.etrackerTestNewGlobal, 'first', 'sets a global that does not exist yet');
+            strictEqual(window.etrackerTestExistingGlobal, 'original', 'does not overwrite an existing global');
+            strictEqual(window['etrackerTest.invalid'], undefined, 'does not set a global with an invalid name');
+            strictEqual(window.name, originalWindowName, 'does not overwrite a browser global');
+            strictEqual(typeof window.toString, 'function', 'does not overwrite a global inherited from Object.prototype');
+            strictEqual(debugLogCount, 5, 'logs each skipped dimension, including a name starting with a digit');
+
+            fireWithDimensions([{index: 'etrackerTestNewGlobal', value: 'second'}]);
+            strictEqual(window.etrackerTestNewGlobal, 'second', 'updates a global it set itself when fired again');
+
+            window.etrackerTestNewGlobal = 'fromPage';
+            fireWithDimensions([{index: 'etrackerTestNewGlobal', value: 'third'}]);
+            strictEqual(window.etrackerTestNewGlobal, 'fromPage', 'does not overwrite a global the page has since reassigned');
+
+            delete window.etrackerTestNewGlobal;
+            fireWithDimensions([{index: 'etrackerTestNewGlobal', value: 'fourth'}]);
+            strictEqual(window.etrackerTestNewGlobal, 'fourth', 'sets a global again once the page has deleted it');
+
+            fireWithDimensions([{index: 'et_pagename', value: 'fromDimension'}], {et_pagename: 'fromConfig'});
+            strictEqual(window.et_pagename, 'fromDimension', 'overrides an et_* global set from the tag config');
+
+            delete window.etrackerTestExistingGlobal;
+            delete window.etrackerTestNewGlobal;
+            delete window.et_pagename;
+            window.MatomoTagManager.debug.log = originalDebugLog;
         });
 
         test("Matomo TagManager Template MatomoTag", function() {
