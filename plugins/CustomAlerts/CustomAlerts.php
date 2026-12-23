@@ -1,4 +1,13 @@
 <?php
+/**
+ * Plugin Name: Custom Alerts (Matomo Plugin)
+ * Plugin URI: http://plugins.matomo.org/CustomAlerts
+ * Description: Create custom Alerts to be notified of important changes on your website or app! 
+ * Author: Matomo
+ * Author URI: https://matomo.org
+ * Version: 5.3.6
+ */
+
 
 /**
  * Matomo - free/libre analytics platform
@@ -19,6 +28,24 @@ use Piwik\Scheduler\Task;
 /**
  *
  */
+ 
+if (defined( 'ABSPATH')
+&& function_exists('add_action')) {
+    $path = '/matomo/app/core/Plugin.php';
+    if (defined('WP_PLUGIN_DIR') && WP_PLUGIN_DIR && file_exists(WP_PLUGIN_DIR . $path)) {
+        require_once WP_PLUGIN_DIR . $path;
+    } elseif (defined('WPMU_PLUGIN_DIR') && WPMU_PLUGIN_DIR && file_exists(WPMU_PLUGIN_DIR . $path)) {
+        require_once WPMU_PLUGIN_DIR . $path;
+    } else {
+        return;
+    }
+    add_action('plugins_loaded', function () {
+        if (function_exists('matomo_add_plugin')) {
+            matomo_add_plugin(__DIR__, __FILE__, true);
+        }
+    });
+}
+
 class CustomAlerts extends \Piwik\Plugin
 {
     /**
@@ -113,7 +140,7 @@ class CustomAlerts extends \Piwik\Plugin
 
         foreach ($alerts as $alert) {
             if ((string) $alert['login'] === (string) $userLogin) {
-                $model->deleteAlert($alert['idalert']);
+                $model->deleteAlert($alert['idalert'], (string) $alert['login']);
             }
         }
     }
@@ -143,7 +170,7 @@ class CustomAlerts extends \Piwik\Plugin
 
             if (false !== $key) {
                 unset($alert['id_sites'][$key]);
-                $model->setSiteIds($alert['idalert'], array_values($alert['id_sites']));
+                $model->setSiteIds($alert['idalert'], array_values($alert['id_sites']), (string) $alert['login']);
 
                 // TODO also delete logs
             }
@@ -181,7 +208,9 @@ class CustomAlerts extends \Piwik\Plugin
                     $alert['report_matched'],
                     $alert['report_mediums'],
                     $alert['slack_channel_id'],
-                    $alert['ms_teams_webhook_url']
+                    $alert['ms_teams_webhook_url'],
+                    $alert['description'],
+                    (string) $alert['login']
                 );
             }
         }
@@ -327,10 +356,10 @@ class CustomAlerts extends \Piwik\Plugin
             $alertId = $alert['idalert'];
             $alertSites = $alert['id_sites'];
             if (empty(array_diff($alertSites, $idSites))) {
-                $model->deleteAlert($alertId);
+                $model->deleteAlert($alertId, (string) $alert['login']);
             } else {
                 $model->deleteTriggeredAlertsForUserAndSites($alertId, $idSites, $userLogin);
-                $model->deleteAlertSitesForSites($alertId, $idSites);
+                $model->deleteAlertSitesForSites($alertId, $idSites, (string) $alert['login']);
             }
         }
     }

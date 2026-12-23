@@ -16,7 +16,7 @@ use Piwik\Plugins\QueuedTracking\Queue\Backend;
 class Redis implements Backend
 {
     /**
-     * @var \Redis
+     * @var \Redis|null
      */
     protected $redis;
     protected $host;
@@ -25,9 +25,14 @@ class Redis implements Backend
     protected $password;
 
     /**
-     * @var int
+     * @var int|null
      */
     protected $database;
+
+    /**
+     * @var bool
+     */
+    protected $persistent = false;
 
     public function testConnection()
     {
@@ -177,9 +182,6 @@ class Redis implements Backend
         return $this->redis;
     }
 
-    /**
-     * @internal for tests only
-     */
     public function delete($key)
     {
         $this->connectIfNeeded();
@@ -261,7 +263,14 @@ end';
     protected function connect()
     {
         $this->redis = new \Redis();
-        $success = $this->redis->connect($this->host, $this->port, $this->timeout, null, 100);
+
+        if ($this->persistent) {
+            // One persistent connection per database: a phpredis client sharing it could select() another database.
+            $persistentId = 'queuedtracking-' . (int) $this->database;
+            $success = $this->redis->pconnect($this->host, $this->port, $this->timeout, $persistentId, 100);
+        } else {
+            $success = $this->redis->connect($this->host, $this->port, $this->timeout, null, 100);
+        }
 
         if ($success && !empty($this->password)) {
             $success = $this->redis->auth($this->password);
@@ -309,5 +318,10 @@ end';
     public function setDatabase($database)
     {
         $this->database = $database;
+    }
+
+    public function setUsePersistentConnection($persistent)
+    {
+        $this->persistent = (bool) $persistent;
     }
 }

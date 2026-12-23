@@ -1,5 +1,19 @@
 ## Changelog
 
+5.2.4 - 2026-12-07
+- Fixed PHP 8.4 deprecation notices
+
+5.2.3 - 2026-11-23
+- Added the `redisPersistentConnection` setting to reuse one Redis connection per PHP process instead of connecting on every tracking request
+
+5.2.2 - 2026-10-26
+- Fixed the Redis Cluster backend failing with a syntax error on PHP 7.2 and 7.3
+- Fixed the Redis Cluster backend failing with a fatal error when the numbers of configured hosts and ports do not match
+
+5.2.1 - 2026-10-20
+- Fixed queue processing failing with a fatal error, and some hits being counted twice, after a database deadlock or a MariaDB snapshot isolation conflict; requests hit by a snapshot isolation conflict are now retried
+- Fixed requests being lost when the retry after a database deadlock or snapshot isolation conflict failed because of a different request
+
 5.2.0 - 2025-11-25
 - No longer disable Provider plugin automatically. If performance issues occur, please disable it manually or install an ASN geolocation database (https://matomo.org/faq/how-to/setting-up-accurate-visitors-geolocation/).
 

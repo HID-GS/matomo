@@ -1,5 +1,14 @@
 ## Changelog
 
+# 5.2.4 - 2026-12-21
+- Added Beijing Baidu Netcom to the default organisation block list, so installs that use the default list exclude tracking requests from its servers. This includes installs whose saved organisation block list is an unchanged copy of the default list, for example after saving the General Settings; a list that was changed is left as it is
+
+# 5.2.3 - 2026-12-07
+- Fixed banning an IPv6 address written with a dotted quad (eg `::ffff:192.0.2.1`) for reaching the maximum number of actions per visit: it was banned as a /32 range, which blocked many other IPs, instead of only the IP itself
+
+# 5.2.2 - 2026-11-30
+- An IP set via the `cip` tracking parameter is now only banned for reaching the maximum number of actions per visit when the request's token_auth has Super User access. With any other token, tracking of the request is still stopped, but the IP is not banned
+
 # 5.2.1 - 2026-09-28
 - Fixed the 5.0.11 plugin update failing on Matomo versions before 5.9
 

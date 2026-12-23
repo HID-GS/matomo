@@ -1,4 +1,13 @@
 <?php
+/**
+ * Plugin Name: Marketing Campaigns Reporting (Matomo Plugin)
+ * Plugin URI: http://plugins.matomo.org/MarketingCampaignsReporting
+ * Description: Measure the effectiveness of your marketing campaigns. New reports, segments & track up to five channels: campaign, source, medium, keyword, content.
+ * Author: Matomo
+ * Author URI: https://matomo.org
+ * Version: 5.2.4
+ */
+
 
 /**
  * Matomo - free/libre analytics platform
@@ -22,6 +31,24 @@ use Piwik\Plugins\Referrers\Reports\GetCampaigns;
 /**
  * @package MarketingCampaignsReporting
  */
+ 
+if (defined( 'ABSPATH')
+&& function_exists('add_action')) {
+    $path = '/matomo/app/core/Plugin.php';
+    if (defined('WP_PLUGIN_DIR') && WP_PLUGIN_DIR && file_exists(WP_PLUGIN_DIR . $path)) {
+        require_once WP_PLUGIN_DIR . $path;
+    } elseif (defined('WPMU_PLUGIN_DIR') && WPMU_PLUGIN_DIR && file_exists(WPMU_PLUGIN_DIR . $path)) {
+        require_once WPMU_PLUGIN_DIR . $path;
+    } else {
+        return;
+    }
+    add_action('plugins_loaded', function () {
+        if (function_exists('matomo_add_plugin')) {
+            matomo_add_plugin(__DIR__, __FILE__, true);
+        }
+    });
+}
+
 class MarketingCampaignsReporting extends Plugin
 {
     private const CAMPAIGN_VALUES_MASKED_SETTING_CLASS = 'Piwik\\Plugins\\PrivacyManager\\Settings\\CampaignParameterValuesMasked';

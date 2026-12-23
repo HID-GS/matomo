@@ -44,7 +44,7 @@ class API extends \Piwik\Plugin\API
      *
      * @return list<array{idSite: int, value: mixed}> Alert values grouped by site.
      */
-    public function getValuesForAlertInPast($idAlert, $subPeriodN)
+    public function getValuesForAlertInPast(int $idAlert, $subPeriodN)
     {
         $alert = $this->getAlert($idAlert);
 
@@ -66,11 +66,16 @@ class API extends \Piwik\Plugin\API
      *
      * @return array{id_sites: list<int>} & array<string, mixed> Alert definition including the configured site IDs.
      */
-    public function getAlert($idAlert)
+    public function getAlert(int $idAlert)
     {
         $alert = $this->getModel()->getAlert($idAlert);
 
-        if (empty($alert)) {
+        // Another user's alert is answered like a missing one, so callers cannot tell which alert IDs exist.
+        // A superuser can list every user's alerts, so they are told they are not the owner instead.
+        if (
+            empty($alert)
+            || (!$this->validator->isAlertOwnedByCurrentUser($alert) && !Piwik::hasUserSuperUserAccess())
+        ) {
             throw new Exception(Piwik::translate('CustomAlerts_AlertDoesNotExist', $idAlert));
         }
 
@@ -259,7 +264,7 @@ class API extends \Piwik\Plugin\API
      *
      * @return int Updated alert ID.
      */
-    public function editAlert($idAlert, $name, $idSites, $period, $emailMe, $additionalEmails, $phoneNumbers, $metric, $metricCondition, $metricValue, $comparedTo, $reportUniqueId, $reportCondition = false, $reportValue = false, array $reportMediums = [], string $slackChannelID = '', string $msTeamsWebhookUrl = '', string $description = '')
+    public function editAlert(int $idAlert, $name, $idSites, $period, $emailMe, $additionalEmails, $phoneNumbers, $metric, $metricCondition, $metricValue, $comparedTo, $reportUniqueId, $reportCondition = false, $reportValue = false, array $reportMediums = [], string $slackChannelID = '', string $msTeamsWebhookUrl = '', string $description = '')
     {
         // make sure alert exists and user has permission to read
         $this->getAlert($idAlert);
@@ -278,7 +283,7 @@ class API extends \Piwik\Plugin\API
 
         $metricValue = Common::forceDotAsSeparatorForDecimalPoint((float)$metricValue);
 
-        return $this->getModel()->updateAlert($idAlert, $name, $idSites, $period, $emailMe, $additionalEmails, $phoneNumbers, $metric, $metricCondition, $metricValue, $comparedTo, $reportUniqueId, $reportCondition, $reportValue, $reportMediums, $slackChannelID, $msTeamsWebhookUrl, $description);
+        return $this->getModel()->updateAlert($idAlert, $name, $idSites, $period, $emailMe, $additionalEmails, $phoneNumbers, $metric, $metricCondition, $metricValue, $comparedTo, $reportUniqueId, $reportCondition, $reportValue, $reportMediums, $slackChannelID, $msTeamsWebhookUrl, $description, $this->getLoginOfCheckedAlertOwner());
     }
 
     /**
@@ -288,12 +293,21 @@ class API extends \Piwik\Plugin\API
      *
      * @return void
      */
-    public function deleteAlert($idAlert)
+    public function deleteAlert(int $idAlert)
     {
         // make sure alert exists and user has permission to read
         $this->getAlert($idAlert);
 
-        $this->getModel()->deleteAlert($idAlert);
+        $this->getModel()->deleteAlert($idAlert, $this->getLoginOfCheckedAlertOwner());
+    }
+
+    /**
+     * The owner that getAlert() requires an alert to have, even for a superuser. Writes after that check
+     * are limited to alerts of this owner.
+     */
+    private function getLoginOfCheckedAlertOwner(): string
+    {
+        return (string) Piwik::getCurrentUserLogin();
     }
 
     /**
